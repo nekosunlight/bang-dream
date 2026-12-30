@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+/* Design tokens. Dark is the default; [data-theme="light"] swaps the same names. */
+:root {
+  color-scheme: dark;
+  --bg: #10111b;
+  --sidebar: #151627;
+  --card: #1b1d30;
+  --raised: #242640;
+  --line: #343650;
+  --ink: #f4f2ff;
+  --soft: #a5a4bc;
+  --violet: #a78bfa;
+  --violet-deep: #8b5cf6;
+  --on-violet: #10111b;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #fb8b9b;
+  /* Chart fills are one step darker than the UI accents so they pass the chart contrast checks. */
+  --chart-1: #8b5cf6;
+  --chart-2: #1fa3c4;
+  --chart-3: #d9539f;
+  --ruby: #ff7a8a;
+  --amber: #fbbf4a;
+  --jade: #4ed3a0;
+  --azure: #67c5f2;
+  --violet-type: #b69cff;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f2f9;
+  --sidebar: #ffffff;
+  --card: #ffffff;
+  --raised: #eceaf6;
+  --line: #d3d0e4;
+  --ink: #1b1930;
+  --soft: #5c5977;
+  --violet: #6d3fd9;
+  --violet-deep: #7c3aed;
+  --on-violet: #ffffff;
+  --success: #147a3d;
+  --warning: #8a5a00;
+  --danger: #b4233c;
+  --chart-1: #7c3aed;
+  --chart-2: #0e8fb0;
+  --chart-3: #d1408f;
+  --ruby: #c62a45;
+  --amber: #9a6200;
+  --jade: #0b7a55;
+  --azure: #1570a8;
+  --violet-type: #6b45c9;
+}
+
+@theme inline {
+  --font-sans: "Avenir Next", "Segoe UI", system-ui, "Hiragino Sans", "Noto Sans JP", "Noto Sans Thai", sans-serif;
+  --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-violet: var(--violet);
+  --color-violet-deep: var(--violet-deep);
+  --color-on-violet: var(--on-violet);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --radius-panel: 0.75rem;
+  --radius-control: 0.5rem;
+}
+
+@layer base {
+  body { background: var(--bg); color: var(--ink); min-height: 100dvh; }
+  button:not(:disabled), select, summary, [type="checkbox"] { cursor: pointer; }
+  button, a, input, select, textarea { transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms; }
+  :focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  ::placeholder { color: var(--soft); opacity: 0.75; }
+  h1, h2, h3 { text-wrap: balance; }
+  dialog { margin: auto; color: inherit; }
+  dialog::backdrop { background: rgb(8 8 16 / 0.7); }
+}
+
+@layer components {
+  .panel { border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--card); }
+  .control {
+    width: 100%; min-height: 2.5rem; padding: 0.375rem 0.75rem; border: 1px solid var(--line);
+    border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font-size: 1rem;
+  }
+  .control:hover { border-color: var(--soft); }
+  .control[aria-invalid="true"] { border-color: var(--danger); }
+  .skeleton { border-radius: var(--radius-panel); background: var(--card); animation: pulse 1.6s ease-in-out infinite; }
+}
+
+@keyframes pulse { 50% { opacity: 0.55; } }
+
+@media (pointer: coarse) { .control { min-height: 2.75rem; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+[data-motion="reduced"] *, [data-motion="reduced"] ::before, [data-motion="reduced"] ::after { animation: none !important; transition: none !important; }

@@ -4,3 +4,6 @@ node_modules/
 *.db-journal
 # Game data and images are imported locally, never committed (see docs/RESEARCH.md)
 /data/
+.next/
+next-env.d.ts
+*.tsbuildinfo
