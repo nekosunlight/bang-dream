@@ -10,7 +10,8 @@ type Sort = "power" | "rarity" | "name";
 const SORTS = [{ value: "power", label: "Base power" }, { value: "rarity", label: "Rarity" }, { value: "name", label: "Name" }];
 
 export function skillText(card: CardRecord): string {
-  const parts = [card.liveSkill && `LIVE: ${describeLiveSkill(card.liveSkill)}`, ...card.leaderSkill.map((effect) => `Leader: ${describeLeaderEffect(effect)}`)].filter(Boolean);
+  const live = card.liveSkill ? describeLiveSkill(card.liveSkill) : card.catalog && `${card.catalog.liveName} (not calculated)`;
+  const parts = [live && `LIVE: ${live}`, ...card.leaderSkill.map((effect) => `Leader: ${describeLeaderEffect(effect)}`)].filter(Boolean);
   return parts.length > 0 ? parts.join(". ") : "No skill entered";
 }
 

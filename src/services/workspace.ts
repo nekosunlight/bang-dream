@@ -1,7 +1,7 @@
 // Everything the player enters, kept in the browser. Field names follow prisma/schema.prisma so
 // the data can move to the database once the importer exists.
 import type { Stat } from "../engine/effects.ts";
-import { STATS } from "../engine/team-power.ts";
+import { STATS, type PerStat } from "../engine/team-power.ts";
 import { LEADER_POSITION, MAX_TEAM_SIZE, type Region } from "./team-validation.ts";
 
 // Names and level caps from the Haneoka and SPICA guides (read 2026-12-30). Form choices only.
@@ -31,6 +31,28 @@ export interface LeaderSkillEffect {
   target: { kind: "ALL" } | { kind: "BAND" | "ATTRIBUTE" | "SKILL_TYPE"; value: string };
 }
 
+/** Imported facts about a card. The player's own progress is kept outside this. */
+export interface CardCatalog {
+  gameId: number;
+  characterId: number;
+  max: PerStat;
+  levelGroup: number;
+  liveName: string;
+  leaderName: string;
+  /** Index 0 is skill level 1. null = the skill cannot be calculated. */
+  live: (LiveSkill | null)[];
+  /** Index 0 is Awakening 1, which is Leader Skill level 1. */
+  leader: LeaderSkillEffect[][];
+  /** Parts of the Leader Skill that are left out of calculations. */
+  leaderUnsupported: string[];
+}
+
+export interface SnapshotCatalog {
+  gameId: number;
+  max: PerStat;
+  levelGroup: number;
+}
+
 export interface CardRecord {
   id: string;
   region: Region;
@@ -41,7 +63,12 @@ export interface CardRecord {
   rarity: Rarity;
   owned: boolean;
   level: number | null;
+  training: number;
   awakening: number;
+  liveSkillLevel: number;
+  /** null for cards typed in by hand. For imported cards, `base`, `liveSkill` and `leaderSkill`
+   *  are worked out from this and the progress above by services/catalog.ts. */
+  catalog: CardCatalog | null;
   /** Level + Training + Awakening + Character Rank, before bonuses. */
   base: StatValues;
   tags: string[];
@@ -58,7 +85,9 @@ export interface SnapshotRecord {
   name: string;
   attribute: Attribute;
   owned: boolean;
+  level: number | null;
   limitBreak: number;
+  catalog: SnapshotCatalog | null;
   /** Stat percentages at the current level, basis points. */
   percent: StatValues;
   note: string;
@@ -74,6 +103,8 @@ export interface ChartRecord {
 
 export interface SongRecord {
   id: string;
+  /** null for songs typed in by hand. */
+  gameId: number | null;
   region: Region;
   title: string;
   band: string;
@@ -111,6 +142,12 @@ export interface Activity {
   totalPower: number | null;
 }
 
+/** Level curves by group. Index 0 is level 1; values are basis points of the maximum. */
+export interface LevelRates {
+  member: Record<string, number[]>;
+  snapshot: Record<string, number[]>;
+}
+
 export interface Workspace {
   version: 1;
   region: Region;
@@ -123,6 +160,13 @@ export interface Workspace {
   activity: Activity[];
   /** Summed level of each band's five items. */
   bandItemLevels: Record<Region, Record<string, number | null>>;
+  /** By character name. */
+  characterRanks: Record<Region, Record<string, number>>;
+  /** Sum over all characters on the account. */
+  totalCharacterRank: Record<Region, number | null>;
+  levelRates: Record<Region, LevelRates>;
+  /** When card data was last imported. */
+  importedAt: Record<Region, string | null>;
 }
 
 export const newId = (): string =>
@@ -137,6 +181,10 @@ export const emptyWorkspace = (): Workspace => ({
   version: 1, region: "GLOBAL", profileName: "", cards: [], snapshots: [], songs: [], teams: [], activity: [],
   drafts: { GLOBAL: emptyTeam("GLOBAL"), JP: emptyTeam("JP") },
   bandItemLevels: { GLOBAL: {}, JP: {} },
+  characterRanks: { GLOBAL: {}, JP: {} },
+  totalCharacterRank: { GLOBAL: null, JP: null },
+  levelRates: { GLOBAL: { member: {}, snapshot: {} }, JP: { member: {}, snapshot: {} } },
+  importedAt: { GLOBAL: null, JP: null },
 });
 
 // ───────── Team edits. Each returns a new team. ─────────
@@ -230,15 +278,15 @@ export function addExample(workspace: Workspace): Workspace {
   const region = "GLOBAL";
   const card: CardRecord = {
     id: "example-card", region, character: "Soyo Nagasaki", name: "Twilight Trace", band: "MyGO!!!!!", attribute: "Ruby", rarity: "SSR",
-    owned: true, level: 90, awakening: 3, base: { performance: 35_970, technique: 45_662, visual: 34_891 }, tags: [EXAMPLE_TAG], skillTypes: [],
+    owned: true, level: 90, training: 5, awakening: 3, liveSkillLevel: 1, catalog: null, base: { performance: 35_970, technique: 45_662, visual: 34_891 }, tags: [EXAMPLE_TAG], skillTypes: [],
     liveSkill: null, leaderSkill: [{ stats: "technique", basisPoints: 9900, target: { kind: "BAND", value: "MyGO!!!!!" } }], note: EXAMPLE_NOTE,
   };
   const snapshot: SnapshotRecord = {
-    id: "example-snapshot", region, name: "Wavering for a Lifetime", attribute: "Ruby", owned: true, limitBreak: 5,
+    id: "example-snapshot", region, name: "Wavering for a Lifetime", attribute: "Ruby", owned: true, level: null, limitBreak: 5, catalog: null,
     percent: { performance: 3100, technique: 4000, visual: 3100 }, note: EXAMPLE_NOTE,
   };
   const song: SongRecord = {
-    id: "example-song", region, title: "Ichijitsusenshu", band: "", attribute: "Ruby", tags: [EXAMPLE_TAG], lengthMs: null, skillTimesMs: [],
+    id: "example-song", gameId: null, region, title: "Ichijitsusenshu", band: "", attribute: "Ruby", tags: [EXAMPLE_TAG], lengthMs: null, skillTimesMs: [],
     charts: [], note: "The guide does not give this song's length, level or note count.",
   };
   const team = { ...setSnapshot(setCard({ ...emptyTeam(region, "Published example"), id: "example-team" }, LEADER_POSITION, card.id), LEADER_POSITION, snapshot.id), songId: song.id };

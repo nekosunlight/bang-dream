@@ -8,10 +8,10 @@ import {
   ATTRIBUTES, BANDS, formatPercent, LEVEL_CAP, newId, parseInteger, parseList, parsePercent, putRecord, RARITIES, removeCard, removeSnapshot, teamsUsing,
   type Attribute, type CardRecord, type LeaderSkillEffect, type Rarity, type SnapshotRecord, type StatValues,
 } from "../services/workspace.ts";
+import { CardProgressForm, SnapshotProgressForm } from "./progress-form.tsx";
+import { STAT_NAME } from "./stat-names.ts";
 import { Button, Dialog, focusFirstError, Select, StagePicker, TextField, Toggle } from "./ui.tsx";
 import { useWorkspace } from "./workspace-provider.tsx";
-
-export const STAT_NAME: Record<Stat, string> = { performance: "Performance", technique: "Technique", visual: "Visual" };
 
 type StatText = Record<Stat, string>;
 type Errors = Record<string, string>;
@@ -80,6 +80,10 @@ const deleteQuestion = (name: string, teams: number) =>
   teams > 0 ? `Delete ${name}? It will also be removed from ${teams} ${teams === 1 ? "team" : "teams"}.` : `Delete ${name}?`;
 
 export function CardForm({ card, onClose }: { card: CardRecord | null; onClose: () => void }) {
+  return card?.catalog ? <CardProgressForm card={card} catalog={card.catalog} onClose={onClose} /> : <ManualCardForm card={card} onClose={onClose} />;
+}
+
+function ManualCardForm({ card, onClose }: { card: CardRecord | null; onClose: () => void }) {
   const { workspace, region, update, notify } = useWorkspace();
   const [form, setForm] = useState(() => ({
     character: card?.character ?? "", name: card?.name ?? "", band: card?.band ?? "", attribute: card?.attribute ?? "", rarity: card?.rarity ?? "",
@@ -115,7 +119,7 @@ export function CardForm({ card, onClose }: { card: CardRecord | null; onClose: 
     if (Object.keys(found).length > 0) return focusFirstError(event.currentTarget);
     const record: CardRecord = {
       id: card?.id ?? newId(), region: card?.region ?? region, character: form.character.trim(), name: form.name.trim(), band: form.band,
-      attribute: form.attribute as Attribute, rarity: form.rarity as Rarity, owned: form.owned, level, awakening: form.awakening, base,
+      attribute: form.attribute as Attribute, rarity: form.rarity as Rarity, owned: form.owned, level, training: card?.training ?? 1, awakening: form.awakening, liveSkillLevel: card?.liveSkillLevel ?? 1, catalog: null, base,
       tags: parseList(form.tags), skillTypes: parseList(form.skillTypes), note: form.note.trim(),
       liveSkill: form.skill ? { effectType: form.skill === "2004" ? 2004 : 2000, basisPoints: basisPoints!, durationMs: seconds } : null,
       leaderSkill: leaderSkill.filter((effect) => effect !== null),
@@ -186,6 +190,10 @@ export function CardForm({ card, onClose }: { card: CardRecord | null; onClose: 
 }
 
 export function SnapshotForm({ snapshot, onClose }: { snapshot: SnapshotRecord | null; onClose: () => void }) {
+  return snapshot?.catalog ? <SnapshotProgressForm snapshot={snapshot} catalog={snapshot.catalog} onClose={onClose} /> : <ManualSnapshotForm snapshot={snapshot} onClose={onClose} />;
+}
+
+function ManualSnapshotForm({ snapshot, onClose }: { snapshot: SnapshotRecord | null; onClose: () => void }) {
   const { workspace, region, update, notify } = useWorkspace();
   const [form, setForm] = useState(() => ({
     name: snapshot?.name ?? "", attribute: snapshot?.attribute ?? "", owned: snapshot?.owned ?? true, limitBreak: snapshot?.limitBreak ?? 1,
@@ -205,7 +213,7 @@ export function SnapshotForm({ snapshot, onClose }: { snapshot: SnapshotRecord |
     if (Object.keys(found).length > 0) return focusFirstError(event.currentTarget);
     const record: SnapshotRecord = {
       id: snapshot?.id ?? newId(), region: snapshot?.region ?? region, name: form.name.trim(), attribute: form.attribute as Attribute,
-      owned: form.owned, limitBreak: form.limitBreak, percent, note: form.note.trim(),
+      owned: form.owned, level: snapshot?.level ?? null, limitBreak: form.limitBreak, catalog: null, percent, note: form.note.trim(),
     };
     update((w) => ({ ...w, snapshots: putRecord(w.snapshots, record) }));
     notify(`${record.name} saved`);

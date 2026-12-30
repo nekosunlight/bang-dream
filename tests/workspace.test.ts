@@ -10,7 +10,7 @@ import {
 } from "../src/services/workspace.ts";
 
 const card = (n: number, over: Partial<CardRecord> = {}): CardRecord => ({
-  id: `c${n}`, region: "GLOBAL", character: `Test ${n}`, name: "", band: "MyGO!!!!!", attribute: "Ruby", rarity: "SR", owned: true, level: 1, awakening: 1,
+  id: `c${n}`, region: "GLOBAL", character: `Test ${n}`, name: "", band: "MyGO!!!!!", attribute: "Ruby", rarity: "SR", owned: true, level: 1, training: 1, awakening: 1, liveSkillLevel: 1, catalog: null,
   base: { performance: 1000, technique: 1000, visual: 1000 }, tags: [], skillTypes: [], liveSkill: null, leaderSkill: [], note: "", ...over,
 });
 
@@ -119,7 +119,7 @@ test("a song is estimated only when every number it needs is there", () => {
   const w = fullTeam();
   w.cards[0] = card(1, { liveSkill: { effectType: 2000, basisPoints: 10_000, durationMs: 5000 } });
   const chart = { difficulty: "Expert", level: 25, noteCount: 742, tenthNotes: 244 } as const;
-  w.songs = [{ id: "s", region: "GLOBAL", title: "Test song", band: "", attribute: "Ruby", tags: [], lengthMs: 100_000, skillTimesMs: [], charts: [chart], note: "" }];
+  w.songs = [{ id: "s", gameId: null, region: "GLOBAL", title: "Test song", band: "", attribute: "Ruby", tags: [], lengthMs: 100_000, skillTimesMs: [], charts: [chart], note: "" }];
   const run = () => estimateSong(analyzeTeam(w, w.drafts.GLOBAL, "s"), "Expert");
   const estimate = run();
   assert.ok(typeof estimate !== "string");

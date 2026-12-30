@@ -8,6 +8,7 @@ import {
   type Attribute, type ChartRecord, type Difficulty, type SongRecord,
 } from "../../services/workspace.ts";
 import { AttributeMark } from "../game.tsx";
+import { ImportButton } from "../import-button.tsx";
 import { PageHeader } from "../shell.tsx";
 import { Button, Dialog, EmptyState, focusFirstError, IconButton, number, Panel, Segmented, Select, TextField } from "../ui.tsx";
 import { useWorkspace } from "../workspace-provider.tsx";
@@ -29,7 +30,7 @@ export function Songs() {
       </PageHeader>
       <Panel>
         {songs.length === 0 ? (
-          <EmptyState icon={Music2} title="No songs yet" actions={<Button icon={Plus} onClick={() => setEditing("new")}>Add song</Button>}>A song's Type is enough to calculate its power bonus. Add a chart's numbers to estimate a score.</EmptyState>
+          <EmptyState icon={Music2} title="No songs yet" actions={<><ImportButton variant="primary" /><Button icon={Plus} onClick={() => setEditing("new")}>Add song</Button></>}>A song's Type is enough to calculate its power bonus. Add a chart's numbers to estimate a score.</EmptyState>
         ) : (
           <>
             <div className="mb-4 grid items-end gap-2 sm:grid-cols-[2fr_1fr_auto]">
@@ -105,7 +106,7 @@ function SongForm({ song, onClose }: { song: SongRecord | null; onClose: () => v
     setErrors(found);
     if (Object.keys(found).length > 0) return focusFirstError(event.currentTarget);
     const record: SongRecord = {
-      id: song?.id ?? newId(), region: song?.region ?? region, title: form.title.trim(), band: form.band, attribute: (form.attribute || null) as Attribute | null,
+      id: song?.id ?? newId(), gameId: song?.gameId ?? null, region: song?.region ?? region, title: form.title.trim(), band: form.band, attribute: (form.attribute || null) as Attribute | null,
       tags: parseList(form.tags), lengthMs, skillTimesMs: (times as number[]).sort((a, b) => a - b), charts, note: form.note.trim(),
     };
     update((w) => ({ ...w, songs: putRecord(w.songs, record) }));
@@ -147,6 +148,7 @@ function SongForm({ song, onClose }: { song: SongRecord | null; onClose: () => v
             })}
           </div>
         </fieldset>
+        {song?.gameId != null && <p className="text-sm text-soft">Imported song. Updating card data replaces everything here except the skill activation times and note.</p>}
         <TextField label="Note or source (optional)" value={form.note} onText={(note) => set({ note })} />
         <div className="flex justify-between gap-2 border-t border-line pt-4">
           {remove ? <Button variant="danger" icon={Trash2} onClick={remove}>Delete</Button> : <span />}

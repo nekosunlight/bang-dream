@@ -6,7 +6,7 @@ import { useState } from "react";
 import { STATS } from "../engine/team-power.ts";
 import { analyzeTeam, estimateSong, type TeamAnalysis } from "../services/team-analysis.ts";
 import { ATTRIBUTES, parseInteger } from "../services/workspace.ts";
-import { STAT_NAME } from "./card-form.tsx";
+import { STAT_NAME } from "./stat-names.ts";
 import { Bars, TargetMeter, Trend } from "./charts.tsx";
 import { ATTRIBUTE_STYLE } from "./game.tsx";
 import { SOURCES, sourceTotal } from "./power-tables.tsx";
@@ -59,7 +59,7 @@ export function TeamSummary({ analysis }: { analysis: TeamAnalysis }) {
       {(problems.length > 0 || gaps.length > 0) && (
         <div className="mt-5 space-y-4 border-t border-line pt-4">
           {problems.length > 0 && <div><h3 className="flex items-center gap-1.5 font-semibold text-danger"><CircleAlert size={16} aria-hidden />Needs fixing</h3><ul className="mt-1 list-disc space-y-1 pl-5">{problems.map((text) => <li key={text}>{text}</li>)}</ul></div>}
-          {gaps.length > 0 && <div><h3 className="flex items-center gap-1.5 font-semibold text-warning"><Info size={16} aria-hidden />Counted as nothing</h3><ul className="mt-1 list-disc space-y-1 pl-5">{gaps.map((text) => <li key={text}>{text}{text.startsWith("Band Items") && <> (<Link href="/settings#band-items" className="text-violet underline">set in Settings</Link>)</>}</li>)}</ul></div>}
+          {gaps.length > 0 && <div><h3 className="flex items-center gap-1.5 font-semibold text-warning"><Info size={16} aria-hidden />Counted as nothing</h3><ul className="mt-1 list-disc space-y-1 pl-5">{gaps.map((text) => <li key={text}>{text}{(text.startsWith("Band Items") || text.startsWith("Total Character")) && <> (<Link href="/settings#band-items" className="text-violet underline">set in Settings</Link>)</>}</li>)}</ul></div>}
         </div>
       )}
       {complete && gaps.length === 0 && <p className="mt-5 flex items-center gap-1.5 border-t border-line pt-4 text-success"><CircleCheck size={16} aria-hidden />Every value this total needs is filled in</p>}

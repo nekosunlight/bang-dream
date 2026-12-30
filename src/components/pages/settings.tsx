@@ -4,8 +4,10 @@ import { Download, RotateCcw, Sparkles, Upload } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 import type { Region } from "../../services/team-validation.ts";
 import { readWorkspace } from "../../services/workspace-file.ts";
+import { deriveAll } from "../../services/catalog.ts";
 import { addExample, BANDS, emptyWorkspace, parseInteger, REGIONS } from "../../services/workspace.ts";
 import { useDisplay, type Theme } from "../display.tsx";
+import { ImportButton } from "../import-button.tsx";
 import { download, PageHeader } from "../shell.tsx";
 import { Button, Panel, Segmented, TextField, Toggle } from "../ui.tsx";
 import { useWorkspace } from "../workspace-provider.tsx";
@@ -50,12 +52,18 @@ export function SettingsPage() {
           </div>
         </Panel>
         <div id="band-items" className="scroll-mt-20">
-          <Panel title={`Band Items, ${region === "JP" ? "JP" : "Global"}`} tip="Each item level adds 0.1% to all three stats of that band's members. Five items at Lv.10 are 50 levels, or 5%.">
+          <Panel title={`Account bonuses, ${region === "JP" ? "JP" : "Global"}`} tip="Band Items: each item level adds 0.1% to all three stats of that band's members. Five items at Lv.10 are 50 levels, or 5%.">
             <div key={region} className="grid gap-3 sm:grid-cols-2">{BANDS.map((band) => <BandLevel key={band} band={band} />)}</div>
             <p className="mt-3 text-sm text-soft">Add up the levels of a band's five items. Blank means not set.</p>
+            <div key={`rank-${region}`} className="mt-5 border-t border-line pt-4"><TotalRank /></div>
           </Panel>
         </div>
-        <Panel title="Data">
+        <Panel title="Card data">
+          <p className="mb-4 text-soft">Downloads all cards, Snapshots and songs of this region from the public Haneoka API to this browser. Your levels, ownership and teams are kept. {workspace.importedAt[region] ? `Last import: ${new Date(workspace.importedAt[region]).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.` : "Not imported yet."}</p>
+          <ImportButton variant="primary" />
+          <p className="mt-4 text-sm text-soft">For personal, non-commercial use. Do not publish an export that contains imported data.</p>
+        </Panel>
+        <Panel title="Your data">
           <p className="mb-4 text-soft">Your data is stored only in this browser. Clearing site data deletes it, so keep an export.</p>
           <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={importFile} aria-label="Import file" />
           <div className="flex flex-wrap gap-2">
@@ -77,6 +85,21 @@ export function SettingsPage() {
         </Panel>
       </div>
     </>
+  );
+}
+
+function TotalRank() {
+  const { workspace, region, update } = useWorkspace();
+  const saved = workspace.totalCharacterRank[region];
+  const [text, setText] = useState(saved === null ? "" : String(saved));
+  const wrong = text.trim() !== "" && parseInteger(text) === null;
+  return (
+    <TextField label="Total Character Rank" hint="The ranks of all your characters added together. It adds a few points to every imported card." inputMode="numeric" placeholder="Not set" value={text} error={wrong ? "Whole number only" : undefined} onText={(next) => {
+      setText(next);
+      const parsed = next.trim() ? parseInteger(next) : null;
+      if (next.trim() && parsed === null) return; // keep the last good value
+      update((w) => deriveAll({ ...w, totalCharacterRank: { ...w.totalCharacterRank, [region]: parsed } }));
+    }} />
   );
 }
 

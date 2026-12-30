@@ -41,8 +41,8 @@ export function Dashboard() {
       <PageHeader title="Dashboard" subtitle="Your teams and collection at a glance." />
       {!started ? (
         <Panel>
-          <EmptyState icon={UsersRound} title="Start with the cards you own" actions={<><Link href="/cards" className={LINK}><Library size={18} aria-hidden />Add cards</Link>{region === "GLOBAL" && <Button onClick={() => { update(addExample); router.push("/team-builder"); }}>Load published example</Button>}</>}>
-            Add your member cards and Snapshots, then build a team and see where every point of Total Power comes from. The example is one member from a published guide.
+          <EmptyState icon={UsersRound} title="Start with the cards you own" actions={<><Link href="/cards" className={LINK}><Library size={18} aria-hidden />Set up your cards</Link>{region === "GLOBAL" && <Button onClick={() => { update(addExample); router.push("/team-builder"); }}>Load published example</Button>}</>}>
+            Import card data, tick what you own, then build a team and see where every point of Total Power comes from. The example is one member from a published guide.
           </EmptyState>
         </Panel>
       ) : (

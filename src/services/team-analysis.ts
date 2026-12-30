@@ -40,6 +40,7 @@ function toLeaderEffect(effect: LeaderSkillEffect, cards: readonly (CardRecord |
 /** Runs the saved-team rules on workspace records. */
 export function teamIssues(workspace: Workspace, team: TeamRecord): TeamIssue[] {
   const characters = new Map<string, number>();
+  // Cards typed by hand have only a name; it stands in for the character id.
   const characterId = (name: string) => {
     const key = name.trim().toLowerCase();
     if (!characters.has(key)) characters.set(key, characters.size + 1);
@@ -114,7 +115,12 @@ export function analyzeTeam(workspace: Workspace, team: TeamRecord, songId: stri
     bandItemLevels[band] = level ?? 0;
   }
   const leader = cards[LEADER_POSITION - 1];
-  if (leader && leader.leaderSkill.length === 0) gaps.push(`${leader.character} has no Leader Skill entered`);
+  if (leader && leader.leaderSkill.length === 0 && !leader.catalog?.leaderUnsupported.length) gaps.push(`${leader.character} has no Leader Skill entered`);
+  for (const part of leader?.catalog?.leaderUnsupported ?? []) gaps.push(`Leader Skill of ${leader!.character}: ${part}`);
+  const imported = cards.filter((card) => card?.catalog);
+  const unranked = imported.filter((card) => workspace.characterRanks[team.region][card!.character] === undefined).map((card) => card!.character);
+  if (unranked.length > 0) gaps.push(`Character Rank is not set for ${unranked.join(", ")}`);
+  if (imported.length > 0 && workspace.totalCharacterRank[team.region] === null) gaps.push("Total Character Rank is not set");
   if (members.length > 0 && !leader) gaps.push("There is no Leader in position 3");
   if (song && song.attribute === null) gaps.push(`${song.title} has no Type entered`);
 

@@ -1,6 +1,6 @@
 import type { StatBonuses } from "../engine/power.ts";
 import { STATS, type MemberPower } from "../engine/team-power.ts";
-import { STAT_NAME } from "./card-form.tsx";
+import { STAT_NAME } from "./stat-names.ts";
 import { number } from "./ui.tsx";
 
 export type Source = "base" | keyof StatBonuses;
