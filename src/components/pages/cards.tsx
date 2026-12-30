@@ -7,7 +7,6 @@ import { formatPercent, putRecord, type CardRecord, type SnapshotRecord } from "
 import { CardBrowser } from "../card-browser.tsx";
 import { CardForm, SnapshotForm } from "../card-form.tsx";
 import { AttributeMark } from "../game.tsx";
-import { ImportButton } from "../import-button.tsx";
 import { STAT_NAME } from "../stat-names.ts";
 import { PageHeader } from "../shell.tsx";
 import { Button, EmptyState, IconButton, Panel, Segmented, Toggle } from "../ui.tsx";
@@ -22,13 +21,12 @@ export function CardCollection() {
   return (
     <>
       <PageHeader title="Card Collection" subtitle="The member cards and Snapshots your teams are built from.">
-        <ImportButton variant={cards.length === 0 ? "primary" : "secondary"} />
         {tab === "cards" ? <Button icon={Plus} onClick={() => setCard("new")}>Add member card</Button> : <Button icon={Plus} onClick={() => setSnapshot("new")}>Add Snapshot</Button>}
       </PageHeader>
       <div className="mb-4"><Segmented label="Collection" value={tab} options={[{ value: "cards", label: `Members (${cards.length})` }, { value: "snapshots", label: `Snapshots (${snapshots.length})` }]} onValue={setTab} /></div>
       <Panel>
         {tab === "cards" && (cards.length === 0 ? (
-          <EmptyState icon={Library} title="No member cards yet" actions={<Button icon={Plus} onClick={() => setCard("new")}>Add member card</Button>}>Import card data to load every card, then tick the ones you own and set their level.</EmptyState>
+          <EmptyState icon={Library} title="No member cards yet" actions={<Button icon={Plus} onClick={() => setCard("new")}>Add member card</Button>}>Game cards appear here when the game data has loaded. You can also enter a card by hand.</EmptyState>
         ) : (
           <CardBrowser key={region} cards={cards} action={(item) => (
             <div className="flex flex-wrap items-center justify-between gap-x-2">

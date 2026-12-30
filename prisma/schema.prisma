@@ -7,7 +7,8 @@
 // src/services. See docs/ARCHITECTURE.md.
 
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
+  engineType = "client" // no native query engine; see src/server/database.ts for the driver
 }
 
 datasource db {
@@ -134,6 +135,8 @@ model MemberCard {
   leaderSkillId   String?
   leaderSkill     Skill?           @relation("MemberLeader", fields: [leaderSkillId, region], references: [id, region], onDelete: Restrict)
   releasedAt      DateTime? // null = not confirmed released in this region
+  /// Name on the card, such as a stage name. Can differ from Character.name.
+  characterName   String?
   verification    Verification     @default(SOURCED)
   sourceId        String
   source          DataSource       @relation(fields: [sourceId], references: [id])
@@ -203,6 +206,8 @@ model Skill {
   name         String
   description  String?
   gekisoType   GekisoType?
+  /// Raw category ids. For LIVE skills: 1 Simple, 2 Life, 3 HIT.
+  categories   Json?
   verification Verification    @default(SOURCED)
   sourceId     String
   source       DataSource      @relation(fields: [sourceId], references: [id])
@@ -235,6 +240,8 @@ model SkillEffect {
   effectLimit            Int? // effectLimitCount
   executeLimit           Int? // executeLimitCount
   executeLimitResetGroup Int? // executeLimitResetConditionGroup
+  triggerType            Int?
+  triggerConditionGroup  Int?
   targetIds              Json // number[]
 
   @@unique([skillId, level, position])
@@ -265,6 +272,8 @@ model Song {
   band         Band?         @relation(fields: [region, bandId], references: [region, gameId], onDelete: Restrict)
   attribute    Int?
   releasedAt   DateTime?
+  tagIds       Json? // number[]
+  lengthMs     Int?
   verification Verification  @default(SOURCED)
   sourceId     String
   source       DataSource    @relation(fields: [sourceId], references: [id])
@@ -290,6 +299,8 @@ model SongChart {
   skillTimesMs       Json?
   /// [timeMs, operateType][] sorted by time; null when no chart is available.
   notes              Json?
+  /// Slide ticks and traces, worth a tenth of a note each.
+  tenthNotes         Int?
   sourceId           String
   source             DataSource           @relation(fields: [sourceId], references: [id])
   verifiedScores     VerifiedScore[]
@@ -310,6 +321,77 @@ model SongSection {
   source   DataSource @relation(fields: [sourceId], references: [id])
 
   @@id([songId, index])
+}
+
+// ───────── Import status ─────────
+
+enum GameDataStatus {
+  NOT_INITIALIZED
+  INITIALIZING
+  READY // every category complete
+  PARTIAL // usable data saved, but something is missing or was refused
+  FAILED // the first import did not finish; nothing was saved
+}
+
+model GameDataState {
+  region          Region           @id
+  status          GameDataStatus   @default(NOT_INITIALIZED)
+  currentCategory String?
+  /// Set while an import runs. Another process may take over after lockedUntil.
+  runId           String?
+  lockedUntil     DateTime?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  lastCheckedAt   DateTime?
+  /// Last time every category was complete.
+  lastSuccessAt   DateTime?
+  /// Last time any game record changed. Null = no game data saved yet.
+  dataUpdatedAt   DateTime?
+  /// The API publishes no version, so this is a hash of the version tags of all categories.
+  sourceVersion   String?
+  error           String?
+  categories      ImportCategory[]
+  logs            ImportLog[]
+}
+
+model ImportCategory {
+  region    Region
+  state     GameDataState @relation(fields: [region], references: [region], onDelete: Cascade)
+  name      String
+  /// Null = not known yet.
+  expected  Int?
+  retrieved Int?
+  imported  Int?
+  failed    Int?
+  /// Ids the source confirmed exist but are not public yet. Not a failure.
+  withheld  Json? // number[]
+  problems  Json? // string[]
+  etag      String?
+
+  @@id([region, name])
+}
+
+/// Fingerprint of each imported record, so an update writes only what changed.
+model ImportRecord {
+  region   Region
+  category String
+  key      String
+  hash     String
+
+  @@id([region, category, key])
+}
+
+model ImportLog {
+  id       Int           @id @default(autoincrement())
+  region   Region
+  state    GameDataState @relation(fields: [region], references: [region], onDelete: Cascade)
+  runId    String
+  at       DateTime
+  level    String // info | warning | error
+  category String?
+  message  String
+
+  @@index([region, id])
 }
 
 // ───────── Player data ─────────

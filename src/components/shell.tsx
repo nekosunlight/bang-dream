@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Region } from "../services/team-validation.ts";
 import { emptyWorkspace, REGIONS } from "../services/workspace.ts";
 import { useDisplay } from "./display.tsx";
+import { GameDataGate } from "./game-data-status.tsx";
 import { Button, IconButton, Segmented } from "./ui.tsx";
 import { useWorkspaceState } from "./workspace-provider.tsx";
 
@@ -93,7 +94,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {!stored && <p role="alert" className="panel mb-4 flex items-center gap-2 border-warning p-3"><TriangleAlert size={18} className="shrink-0 text-warning" aria-hidden />This browser is not saving data. Export it from Settings before you close the page.</p>}
         {state.status === "loading" && <Loading />}
         {state.status === "damaged" && <Damaged message={state.message} raw={state.raw} />}
-        {state.status === "ready" && children}
+        {state.status === "ready" && <GameDataGate>{children}</GameDataGate>}
       </main>
       <div role="status" className={`fixed bottom-5 right-5 z-50 max-w-sm rounded-control border border-violet bg-raised px-4 py-3 shadow-lg transition-opacity ${notice ? "opacity-100" : "pointer-events-none opacity-0"}`}>{notice}</div>
     </div>

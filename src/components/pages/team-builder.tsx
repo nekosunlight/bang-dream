@@ -7,7 +7,6 @@ import { LEADER_POSITION, MAX_TEAM_SIZE } from "../../services/team-validation.t
 import { addExample, DIFFICULTIES, emptyTeam, saveTeam, setCard, type CardRecord, type Difficulty } from "../../services/workspace.ts";
 import { CardBrowser } from "../card-browser.tsx";
 import { CardForm } from "../card-form.tsx";
-import { ImportButton } from "../import-button.tsx";
 import { PageHeader } from "../shell.tsx";
 import { SelectedMember, TeamStage } from "../team-stage.tsx";
 import { TeamAnalytics, TeamSummary } from "../team-summary.tsx";
@@ -69,8 +68,8 @@ export function TeamBuilder() {
       <div className="mt-4">
         <Panel title={occupant ? `Replace ${occupant.character} in position ${selected}` : `Choose a card for ${selected === LEADER_POSITION ? "the Leader" : `position ${selected}`}`} actions={<Button icon={Plus} onClick={() => setEditing("new")}>Add member card</Button>}>
           {cards.length === 0 ? (
-            <EmptyState icon={UsersRound} title="Your collection is empty" actions={<><ImportButton variant="primary" /><Button icon={Plus} onClick={() => setEditing("new")}>Add member card</Button>{region === "GLOBAL" && <Button onClick={() => update(addExample)}>Load published example</Button>}</>}>
-              Import card data and tick the cards you own, then place up to {MAX_TEAM_SIZE} of them on the team.
+            <EmptyState icon={UsersRound} title="Your collection is empty" actions={<><Button variant="primary" icon={Plus} onClick={() => setEditing("new")}>Add member card</Button>{region === "GLOBAL" && <Button onClick={() => update(addExample)}>Load published example</Button>}</>}>
+              Tick the cards you own in Card Collection, or enter one by hand, then place up to {MAX_TEAM_SIZE} of them on the team.
             </EmptyState>
           ) : (
             <CardBrowser key={region} cards={cards} owned="owned" action={(card) => {

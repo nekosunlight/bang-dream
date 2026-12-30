@@ -7,7 +7,7 @@ import { readWorkspace } from "../../services/workspace-file.ts";
 import { deriveAll } from "../../services/catalog.ts";
 import { addExample, BANDS, emptyWorkspace, parseInteger, REGIONS } from "../../services/workspace.ts";
 import { useDisplay, type Theme } from "../display.tsx";
-import { ImportButton } from "../import-button.tsx";
+import { GameDataDetails } from "../game-data-status.tsx";
 import { download, PageHeader } from "../shell.tsx";
 import { Button, Panel, Segmented, TextField, Toggle } from "../ui.tsx";
 import { useWorkspace } from "../workspace-provider.tsx";
@@ -58,11 +58,7 @@ export function SettingsPage() {
             <div key={`rank-${region}`} className="mt-5 border-t border-line pt-4"><TotalRank /></div>
           </Panel>
         </div>
-        <Panel title="Card data">
-          <p className="mb-4 text-soft">Downloads all cards, Snapshots and songs of this region from the public Haneoka API to this browser. Your levels, ownership and teams are kept. {workspace.importedAt[region] ? `Last import: ${new Date(workspace.importedAt[region]).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.` : "Not imported yet."}</p>
-          <ImportButton variant="primary" />
-          <p className="mt-4 text-sm text-soft">For personal, non-commercial use. Do not publish an export that contains imported data.</p>
-        </Panel>
+        <div id="game-data" className="min-w-0 scroll-mt-20 lg:col-span-2"><Panel title={`Game data, ${region === "JP" ? "JP" : "Global"}`}><GameDataDetails /></Panel></div>
         <Panel title="Your data">
           <p className="mb-4 text-soft">Your data is stored only in this browser. Clearing site data deletes it, so keep an export.</p>
           <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={importFile} aria-label="Import file" />

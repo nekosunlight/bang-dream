@@ -12,7 +12,7 @@
 
 | แหล่ง | ใช้ทำอะไร | ข้อจำกัด |
 |---|---|---|
-| [Haneoka API](https://docs.haneoka.org/) | แหล่งหลัก แยก `intl` กับ `jp` ไม่ต้องใช้ key | สมาชิก 99, Snapshot 103, เพลง 112 (intl) |
+| [Haneoka API](https://docs.haneoka.org/) | แหล่งหลัก แยก `intl` กับ `jp` ไม่ต้องใช้ key | สมาชิก 99, Snapshot 103, เพลง 112 (intl) โดยนับรวม Snapshot 1 ใบและเพลง 4 เพลงที่ยังไม่เผยแพร่ |
 | [Haneoka Guides](https://haneoka.com/en/guides/) | สูตรและตัวอย่างตัวเลข | บางหน้ายาวมาก อ่านได้ไม่ครบ |
 | [Cassiopeia](https://github.com/haneoka-gakuen/cassiopeia) (MPL-2.0) | โค้ดตัดสินโน้ต ใช้ตรวจน้ำหนักโน้ตและตารางคอมโบ | ไม่มี Total Power หรือสกิล |
 | [SPICA](https://spica.wiki/ournotes/en/) | ใช้ตรวจทาน | สมาชิก 92, Snapshot 96, เพลง 104 ไม่พบ API ที่มีเอกสาร |
@@ -93,7 +93,7 @@
 | `effectType` ที่ยังไม่พบ และความหมายของ `conditionGroup` | อ่านข้อมูลสกิลทั้งหมดตอนนำเข้า ทราบความหมายแล้ว 19 รหัส ดู [ARCHITECTURE.md](ARCHITECTURE.md) |
 | ช่วงเวลาสกิลที่ซ้อนกัน | อ่านไกด์ส่วนที่เหลือและเทียบคะแนนจริง |
 | ข้อมูลการ์ดทั้งหมด | มีตัวนำเข้าแล้ว ดู [ARCHITECTURE.md](ARCHITECTURE.md) |
-| rate limit ของ API | ไม่พบในเอกสาร ตัวนำเข้าควรดึงช้าๆ และเก็บ cache |
+| rate limit ของ API | ไม่พบในเอกสาร ตัวนำเข้าขอทีละรายการ เว้นช่วง และตรวจ ETag ก่อนดาวน์โหลด |
 
 ## 5. การตัดสินใจใน schema
 

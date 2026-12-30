@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { DISPLAY_SCRIPT, DisplayProvider } from "../components/display.tsx";
+import { GameDataProvider } from "../components/game-data-provider.tsx";
 import { Shell } from "../components/shell.tsx";
 import { WorkspaceProvider } from "../components/workspace-provider.tsx";
 import "./globals.css";
@@ -15,7 +16,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: DISPLAY_SCRIPT }} /></head>
       <body>
-        <DisplayProvider><WorkspaceProvider><Shell>{children}</Shell></WorkspaceProvider></DisplayProvider>
+        <DisplayProvider><WorkspaceProvider><GameDataProvider><Shell>{children}</Shell></GameDataProvider></WorkspaceProvider></DisplayProvider>
       </body>
     </html>
   );

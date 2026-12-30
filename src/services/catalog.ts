@@ -44,8 +44,6 @@ export interface CatalogImport {
   snapshots: SnapshotRecord[];
   songs: SongRecord[];
   levelRates: LevelRates;
-  /** Records that were left out, with the reason. */
-  skipped: string[];
 }
 
 function merge<T extends { id: string }>(current: readonly T[], incoming: readonly T[], keep: (old: T, next: T) => T): T[] {

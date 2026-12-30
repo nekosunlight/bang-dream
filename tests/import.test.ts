@@ -1,62 +1,29 @@
-// Records below have the exact shape of the live API (read 2026-12-31) but made-up names and
-// values, because game data must not be stored in this repository.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { memberBase, totalRankBonus } from "../src/engine/member-base.ts";
 import { applyImport, deriveAll, levelCap } from "../src/services/catalog.ts";
-import { convertHaneoka, type HaneokaData } from "../src/services/haneoka.ts";
-import { downloadHaneoka } from "../src/services/haneoka-client.ts";
+import { linkProblems, toCatalog } from "../src/services/catalog-view.ts";
+import { CATEGORIES, type CategoryName, type GameData } from "../src/services/game-data.ts";
+import { HaneokaClient, SourceError } from "../src/services/haneoka-client.ts";
+import { parseCategory } from "../src/services/haneoka.ts";
+import { gather } from "../src/server/game-data-store.ts";
+import { emptyGameData } from "../src/services/game-data.ts";
 import { analyzeTeam } from "../src/services/team-analysis.ts";
 import { readWorkspace } from "../src/services/workspace-file.ts";
 import { emptyWorkspace, setCard, type Workspace } from "../src/services/workspace.ts";
+import { chart, FakeSource, leaderEffect, member, sampleRecords, skill, snapshot, song } from "./support/fake-source.ts";
 
+type Records = ReturnType<typeof sampleRecords>;
 const NOW = Date.UTC(2026, 11, 31);
-const text = (value: string) => [`${value} JP`, value, "", "", ""];
-
-const effect = (level: number, effectType: number, effectValue: number, targetIds: number[], over: object = {}) => ({
-  activationTimeSecond: 5, conditionGroup: 0, cumulativeConditionId: 0, effectId: 1, effectLimitCount: 0, effectType, effectValue, executeLimitCount: 0,
-  executeLimitResetConditionGroup: 0, level, maxEffectValue: 0, releaseConditionGroup: 0, raw: { _skillTargetIDs: targetIds }, ...(targetIds.length ? { targetIds } : {}), ...over,
-});
-/** Leader rows lack the duration, cap and release columns. */
-const leaderEffect = (level: number, effectType: number, effectValue: number, targetIds: number[], over: object = {}) => {
-  const { activationTimeSecond, effectLimitCount, maxEffectValue, releaseConditionGroup, ...rest } = effect(level, effectType, effectValue, targetIds, over);
-  return rest;
-};
 const five = <T>(make: (level: number) => T) => [1, 2, 3, 4, 5].map(make);
+const parse = (name: CategoryName, ...records: Record<string, unknown>[]) => parseCategory(name, Object.fromEntries(records.map((record) => [String(record[{ members: "cardId", snapshots: "supportCardId", songs: "musicId" }[name as "members"]!] ?? record.id), record])));
 
-const card = (cardId: number, over: object = {}) => ({
-  cardId, cardName: text(`Member ${cardId}`), prefix: text(`Card ${cardId}`), cardType: 1, characterId: cardId, rarity: 4, memberCardLevelGroup: 3, bestMusicTagIds: [2],
-  releasedAt: [Date.UTC(2026, 0, 1), null, null, null, null], stat: { performance: 31_214, technique: 39_641, visual: 30_277 },
-  resolvedSkills: {
-    live: { skillName: text("Score UP (PERFECT)"), effects: five((level) => effect(level, 2004, 5000 + level * 1000, [41, 46])) },
-    leader: { skillName: text("Test Band 1 Technique UP"), effects: five((level) => leaderEffect(level, 1001, level * 3300, [3])) },
-    gekisou: { gekisouMissionTypeName: "JustCount" },
-  }, ...over,
-});
-const withLeader = (cardId: number, name: string, effects: object[]) => {
-  const base = card(cardId);
-  return { ...base, resolvedSkills: { ...base.resolvedSkills, leader: { skillName: text(name), effects } } };
-};
-const levels = (groups: Record<number, number>) =>
-  Object.entries(groups).flatMap(([group, length]) => Array.from({ length }, (_, i) => {
-    const rate = Math.min(10_000, 4000 + Math.ceil((6000 * i) / (length - 1)));
-    return { group: Number(group), level: i + 1, performanceRate: rate, technicRate: rate, visualRate: rate };
-  })).reverse(); // the API is not sorted
-const chart = (difficulty: number, noteCount: number, ticks: number, traces: number) => ({
-  difficulty, noteCount, playLevel: 24, displayLevel: 24.5, difficultyEstimate: { quality: { canonicalJudgedCount: noteCount, generatedScoreTicks: ticks, traceCheckCount: traces } },
-});
-
-const data = (over: Partial<HaneokaData> = {}): HaneokaData => ({
-  bands: [{ bandId: 1, bandName: text("Test Band 1") }, { bandId: 2, bandName: text("Test Band 2") }],
-  characters: Array.from({ length: 9 }, (_, i) => ({ characterId: i + 1, bandId: i < 5 ? 1 : 2 })),
-  cards: [card(1)],
-  supportCards: [{ supportCardId: 7, prefix: text("Snapshot 7"), cardType: 3, supportCardLevelGroup: 3, releasedAt: [null], stat: { performance: 3100, technique: 4000, visual: 3100 } }],
-  songs: [{ musicId: 100, musicTitle: text("Song 100"), bandId: 1, musicType: 3, musicSound: { durationMs: 112_096 }, publishedAt: [NOW + 86_400_000], raw: { _bestMusicTagIDs: [2] }, difficulty: [chart(0, 209, 110, 0), chart(3, 725, 93, 4)] }],
-  memberLevels: levels({ 1: 70, 2: 80, 3: 90, 4: 90 }),
-  supportLevels: levels({ 3: 90 }),
-  ...over,
-});
-const convert = (over?: Partial<HaneokaData>) => convertHaneoka("GLOBAL", data(over), NOW);
+function build(change: (records: Records) => void = () => {}): GameData {
+  const records = sampleRecords({ members: 2, snapshots: 1, songs: 1 });
+  change(records);
+  return gather(emptyGameData(), Object.fromEntries(CATEGORIES.map(({ name, resource }) => [name, parseCategory(name, records[resource]!).items])));
+}
+const catalog = (change?: (records: Records) => void) => toCatalog("GLOBAL", build(change), NOW);
 
 test("PUBLISHED base: Soyo at full Training, Awakening 3, rank 10, total rank 100", () => {
   const max = { performance: 31_214, technique: 39_641, visual: 30_277 };
@@ -79,96 +46,131 @@ test("total rank tiers and input checks", () => {
   assert.deepEqual([1, 2, 5].map((training) => levelCap("SSR", training)), [50, 60, 90]);
 });
 
-test("a card is converted with its skills at every level", () => {
-  const { cards: [first], skipped } = convert();
-  assert.deepEqual(skipped, []);
-  assert.deepEqual([first!.character, first!.name, first!.band, first!.attribute, first!.rarity, first!.owned, first!.tags, first!.skillTypes], ["Member 1", "Card 1", "Test Band 1", "Ruby", "SSR", false, ["Tag 2"], ["JUST"]]);
-  assert.deepEqual(first!.catalog!.live[4], { effectType: 2004, basisPoints: 10_000, durationMs: 5000 });
-  assert.deepEqual(first!.catalog!.leader[2], [{ stats: "technique", basisPoints: 9900, target: { kind: "BAND", value: "Test Band 1" } }]);
+test("every sample category reads cleanly and its links hold", () => {
+  const records = sampleRecords();
+  for (const { name, resource } of CATEGORIES) assert.deepEqual(parseCategory(name, records[resource]!).problems, [], name);
+  for (const problems of Object.values(linkProblems(build()))) assert.equal(problems.size, 0);
 });
 
-test("Leader Skill targets: Types, every Type but one, and skill types", () => {
-  const targets = (name: string, ids: number[]) => convert({ cards: [withLeader(1, name, five((level) => leaderEffect(level, 1000, 100, ids)))] }).cards[0]!.catalog!;
-  assert.deepEqual(targets("Azure Visual UP", [9]).leader[0]!.map((e) => e.target), [{ kind: "ATTRIBUTE", value: "Azure" }]);
-  assert.deepEqual(targets("Other Than Jade UP", [8, 9, 11, 12]).leader[0]!.map((e) => (e.target as { value: string }).value), ["Ruby", "Azure", "Amber", "Violet"]);
-  assert.deepEqual(targets("COMBO Type GEKISO Skill UP", [52]).leader[0]!.map((e) => e.target), [{ kind: "SKILL_TYPE", value: "COMBO" }]);
+test("a card gets its band, Type, skills and skill types", () => {
+  const [first] = catalog().cards;
+  assert.deepEqual([first!.id, first!.character, first!.name, first!.band, first!.attribute, first!.rarity, first!.owned, first!.tags, first!.skillTypes], ["haneoka-GLOBAL-card-1", "Test Member 1", "Mock Card 1", "MyGO!!!!!", "Azure", "SSR", false, ["Tag 1"], ["LIFE", "LUCK"]]);
+  assert.deepEqual(first!.catalog!.leader[2], [{ stats: "technique", basisPoints: 9900, target: { kind: "BAND", value: "MyGO!!!!!" } }]);
+  assert.deepEqual(first!.catalog!.live, [null, null, null, null, null]); // has a LIFE condition
+  assert.deepEqual(catalog().cards[1]!.catalog!.live[4], { effectType: 2004, basisPoints: 10_000, durationMs: 5000 });
+});
+
+test("BD cards use rarity 20 and the fourth level curve", () => {
+  const [bd] = catalog((records) => { records.cards = { 1: member(1, { rarity: 20, memberCardLevelGroup: 4 }) }; }).cards;
+  assert.equal(bd!.rarity, "BD");
+});
+
+test("Leader Skill targets: bands, Types and skill types", () => {
+  const targets = (ids: number[]) => catalog((records) => { records["leader-skills"]!["1"] = skill("leaderSkillId", 1, "Any", five((l) => leaderEffect(l, 1000, 100, ids))); }).cards[0]!.catalog!.leader[0]!.map((one) => (one.target as { value: string }).value);
+  assert.deepEqual([3, 4, 5, 6, 7].flatMap((id) => targets([id])), ["MyGO!!!!!", "Ave Mujica", "Mugendai MewType", "millsage", "Ikka Dumb Rock!"]);
+  assert.deepEqual(targets([8, 9, 10, 11, 12]), ["Ruby", "Azure", "Jade", "Amber", "Violet"]);
+  assert.deepEqual([48, 49, 50, 51, 52, 53].flatMap((id) => targets([id])), ["SIMPLE", "LIFE", "HIT", "LUCK", "COMBO", "JUST"]);
 });
 
 test("a Leader Skill part that cannot be read is reported, never dropped quietly", () => {
-  const catalog = (name: string, over: object, ids = [3], type = 1001) => convert({ cards: [withLeader(1, name, five((level) => leaderEffect(level, type, 100, ids, over)))] }).cards[0]!.catalog!;
+  const read = (type: number, ids: number[], over = {}) => catalog((records) => { records["leader-skills"]!["1"] = skill("leaderSkillId", 1, "Any", five((l) => leaderEffect(l, type, 100, ids, over))); }).cards[0]!.catalog!;
   for (const [result, reason] of [
-    [catalog("Test Band 1 UP", { conditionGroup: 9 }), /conditionGroup 9/],
-    [catalog("Mystery UP", {}, [77]), /target 77 is not known/],
-    [catalog("Test Band 2 UP", {}, [3]), /target 3 is not known/], // id and name disagree
-    [catalog("Test Band 1 & Azure UP", {}, [3, 9]), /mixed targets/],
-    [catalog("Test Band 1 UP", {}, [3], 99_999), /not in the registry/],
+    [read(1001, [3], { conditionGroup: 9 }), /conditionGroup 9/],
+    [read(1001, [77]), /target 77 is not supported/],
+    [read(1001, [3, 9]), /target 3, 9 is not supported/],
+    [read(1501, []), /not in the registry/],
   ] as const) {
     assert.deepEqual(result.leader, [[], [], [], [], []]);
     assert.match(result.leaderUnsupported.join(), reason);
   }
 });
 
-test("a LIVE skill with a condition or several effects has no value, but the card stays", () => {
-  const base = card(1);
-  const live = (effects: object[]) => convert({ cards: [{ ...base, resolvedSkills: { ...base.resolvedSkills, live: { skillName: text("Odd skill"), effects } } }] }).cards[0]!.catalog!;
-  assert.deepEqual(live(five((level) => effect(level, 2000, 7000, [], { conditionGroup: 22 }))).live, [null, null, null, null, null]);
-  assert.equal(live([effect(1, 2000, 7000, []), effect(1, 3001, 200, [])]).live[0], null);
-  assert.equal(live([effect(1, 2000, 7000, [])]).liveName, "Odd skill");
+test("records that do not look right are refused with a reason", () => {
+  const { items, problems } = parse("members", member(1), member(2, { rarity: 9 }), member(3, { cardType: 6 }), member(4, { stat: { performance: 1 } }), member(5, { prefix: ["", ""] }));
+  assert.equal(items.length, 1);
+  assert.deepEqual(problems, ["Record 2: Rarity 9 is not known", "Record 3: Type 6 is not known", "Record 4: stat.technique is not a whole number", "Record 5: prefix has no text"]);
+  assert.match(parseCategory("members", { 7: member(8) }).problems[0]!, /Record 7: cardId is 8/);
 });
 
-test("records that do not look right are skipped with a reason", () => {
-  const { cards, skipped } = convert({ cards: [card(1), card(2, { rarity: 9 }), card(3, { cardType: 6 }), card(4, { memberCardLevelGroup: 1 }), card(5, { stat: { performance: 1 } }), card(99), null] });
-  assert.equal(cards.length, 1);
-  assert.equal(skipped.length, 6);
-  assert.match(skipped.join("\n"), /Card 2: Rarity 9 is not known[^]*Card 3: Type 6[^]*Card 4: level table has 70 levels, expected 90[^]*Card 5: stat\.technique[^]*Card 99: band of character 99/);
+test("the same id twice is refused, and so are gaps and repeats in a level curve", () => {
+  assert.deepEqual(parseCategory("snapshots", { 1: snapshot(1), "01": snapshot(1) }).problems, ["Record 01: id 1 appears twice"]);
+  const row = (levelId: number, level: number) => ({ levelId, group: 1, level, performanceRate: 5000, technicRate: 5000, visualRate: 5000 });
+  assert.deepEqual(parseCategory("member-levels", [row(7, 1), row(8, 2)]).problems, []);
+  assert.match(parseCategory("member-levels", [row(1, 1), row(1, 2)]).problems.join(), /id 1 appears twice/);
+  assert.match(parseCategory("member-levels", { 1: row(1, 1), 2: row(2, 3) }).problems.join(), /gap/);
+  assert.match(parseCategory("member-levels", { 1: row(1, 1), 2: row(2, 1) }).problems.join(), /level 1 twice/);
+});
+
+test("links to records that are not there are found", () => {
+  const bad = linkProblems(build((records) => {
+    records.cards = { 1: member(1, { liveSkillId: 99 }), 2: member(2, { characterId: 77 }), 3: member(3, { memberCardLevelGroup: 1 }) };
+    records["support-cards"] = { 1: snapshot(1, { supportCardLevelGroup: 9 }) };
+  }));
+  assert.deepEqual([...bad.members.values()], ["LIVE skill 99 is not known", "character 77 is not known", "level curve 1 has 70 levels, expected 90"]);
+  assert.deepEqual([...bad.snapshots.values()], ["level curve 9 is missing"]);
 });
 
 test("songs: tenth notes reproduce the game's converted note count", () => {
-  const [song] = convert().songs;
-  // Real counts of one song's Easy and Expert charts; the API gives converted counts of 110 and 638.
-  assert.deepEqual(song!.charts.map((c) => Math.ceil((c.noteCount! * 10 - c.tenthNotes! * 9) / 10)), [110, 638]);
-  assert.deepEqual([song!.attribute, song!.lengthMs, song!.note], ["Jade", 112_096, "Not released until 2027-01-01."]);
-  const broken = convert({ songs: [{ ...(data().songs[0] as object), difficulty: [{ difficulty: 3, noteCount: 725, playLevel: 24 }] }] });
-  assert.equal(broken.songs[0]!.charts[0]!.tenthNotes, null);
+  const [one] = catalog().songs;
+  // Real counts of one song's four charts; the API gives converted counts of 110, 239, 456 and 638.
+  assert.deepEqual(one!.charts.map((c) => Math.ceil((c.noteCount! * 10 - c.tenthNotes! * 9) / 10)), [110, 239, 456, 638]);
+  const later = song(1, { publishedAt: [NOW + 86_400_000], difficulty: [{ ...chart(3, 725, 93, 4), difficultyEstimate: undefined }] });
+  const [odd] = catalog((records) => { records.songs = { 1: later }; }).songs;
+  assert.deepEqual([odd!.note, odd!.charts[0]!.tenthNotes], ["Not released until 2027-01-01.", null]);
 });
 
-test("a level table with a hole stops the import", () => {
-  assert.throws(() => convert({ memberLevels: levels({ 3: 90 }).filter((row) => row.level !== 40) }), /missing a level|missing level/);
-});
-
-test("importing again keeps the player's progress and hand-typed cards", () => {
-  let w: Workspace = applyImport(emptyWorkspace(), convert({ cards: [card(1), card(2)] }), "2026-12-31T00:00:00Z");
+test("an update keeps the player's progress and hand-typed cards", () => {
+  const max = { performance: 31_214, technique: 39_641, visual: 30_277 };
+  let w: Workspace = applyImport(emptyWorkspace(), catalog((records) => { records.cards!["1"] = member(1, { stat: max }); }), "v1");
   assert.equal(w.cards[0]!.base.technique, Math.floor(39_641 * 0.4));
   const manual = { ...w.cards[1]!, id: "mine", catalog: null };
-  w = deriveAll({ ...w, cards: [{ ...w.cards[0]!, owned: true, level: 90, training: 5, awakening: 3 }, w.cards[1]!, manual], characterRanks: { GLOBAL: { "Member 1": 10 }, JP: {} }, totalCharacterRank: { GLOBAL: 100, JP: null } });
+  w = deriveAll({ ...w, cards: [{ ...w.cards[0]!, owned: true, level: 90, training: 5, awakening: 3 }, w.cards[1]!, manual], characterRanks: { GLOBAL: { "Test Member 1": 10 }, JP: {} }, totalCharacterRank: { GLOBAL: 100, JP: null } });
   assert.equal(w.cards[0]!.base.technique, 45_662);
-  w = applyImport(w, convert({ cards: [card(1, { stat: { performance: 1, technique: 100, visual: 1 } }), card(3)] }), "2027-01-01T00:00:00Z");
+  w = applyImport(w, catalog((records) => { records.cards = { 1: member(1, { stat: { performance: 1, technique: 100, visual: 1 } }), 3: member(3) }; }), "v2");
   assert.deepEqual(w.cards.map((c) => c.id), ["haneoka-GLOBAL-card-1", "haneoka-GLOBAL-card-2", "mine", "haneoka-GLOBAL-card-3"]);
   assert.deepEqual([w.cards[0]!.owned, w.cards[0]!.level, w.cards[0]!.base.technique], [true, 90, 100 + 10 + 5 + 45 + 30]);
   assert.deepEqual(readWorkspace(JSON.stringify(w)), w);
 });
 
 test("imported cards work in a team, and missing ranks are listed", () => {
-  const w = applyImport(emptyWorkspace(), convert(), "2026-12-31T00:00:00Z");
+  const w = applyImport(emptyWorkspace(), catalog(), "v1");
   const analysis = analyzeTeam(w, setCard(w.drafts.GLOBAL, 3, w.cards[0]!.id));
   assert.equal(analysis.power!.members.length, 1);
-  assert.ok(analysis.gaps.includes("Character Rank is not set for Member 1") && analysis.gaps.includes("Total Character Rank is not set"));
+  assert.ok(analysis.gaps.includes("Character Rank is not set for Test Member 1") && analysis.gaps.includes("Total Character Rank is not set"));
 });
 
-test("download follows pages, retries when asked to slow down, and notices missing records", async () => {
-  const calls: string[] = [];
-  let limited = false;
-  const fake = (missing = false): typeof fetch => async (input) => {
-    const url = new URL(String(input));
-    calls.push(url.pathname + url.search);
-    if (url.pathname.endsWith("/bands") && !limited) { limited = true; return new Response("", { status: 429 }); }
-    if (!url.pathname.endsWith("/cards")) return Response.json({ items: [], total: 0, nextCursor: null });
-    return url.searchParams.get("cursor") ? Response.json({ items: missing ? [] : [{ value: "b" }], total: 2, nextCursor: null }) : Response.json({ items: [{ value: "a" }], total: 2, nextCursor: "next" });
-  };
-  const options = { baseUrl: "http://test/api/v1", pauseMs: 0 };
-  const result = await downloadHaneoka("JP", { ...options, fetch: fake() });
-  assert.deepEqual(result.cards, ["a", "b"]);
-  assert.ok(calls.includes("/api/v1/cards?server=jp&limit=100&cursor=next"));
-  await assert.rejects(downloadHaneoka("GLOBAL", { ...options, fetch: fake(true) }), /got 1 of 2/);
-  await assert.rejects(downloadHaneoka("GLOBAL", { ...options, fetch: async () => new Response("", { status: 404 }) }), /answered 404/);
+// ───────── Client ─────────
+
+const client = (source: FakeSource, over = {}) => new HaneokaClient("GLOBAL", { baseUrl: "http://test/api/v1", fetch: source.fetch, pauseMs: 0, ...over });
+const status = (code: number, headers = {}) => () => new Response("", { status: code, headers });
+
+test("client retries temporary failures and gives up after four tries", async () => {
+  const source = new FakeSource();
+  const retries: string[] = [];
+  source.failures.bands = [status(429), status(503), () => Promise.reject(new TypeError("network"))];
+  assert.equal(Object.keys((await client(source, { onRetry: (m: string) => retries.push(m) }).collection("bands")).records).length, 5);
+  assert.deepEqual(retries, ["bands: Haneoka answered 429, trying again (2 of 4)", "bands: Haneoka answered 503, trying again (3 of 4)", "bands: Haneoka could not be reached, trying again (4 of 4)"]);
+  source.failures.bands = Array(4).fill(status(500));
+  await assert.rejects(client(source).collection("bands"), (error) => error instanceof SourceError && /answered 500 for bands, after 4 tries/.test(error.message));
+});
+
+test("client does not retry a refusal, and times out a silent server", async () => {
+  const source = new FakeSource();
+  source.failures.bands = [status(403)];
+  await assert.rejects(client(source).collection("bands"), /answered 403/);
+  assert.equal(source.requests.length, 1);
+  const silent: typeof fetch = (_url, init) => new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)));
+  // AbortSignal.timeout does not keep Node running, so something else must.
+  const alive = setInterval(() => {}, 1000);
+  await assert.rejects(client(source, { fetch: silent, timeoutMs: 20 }).collection("bands"), /did not answer within 0.02 seconds/).finally(() => clearInterval(alive));
+});
+
+test("client names the records the source holds back, and only those", async () => {
+  const source = new FakeSource();
+  source.unpublished = { "support-cards": [13], songs: [100_003, 100_007] };
+  const ids = (resource: string) => Object.keys(source.records[resource]!).map(Number);
+  assert.deepEqual(await client(source).withheld("support-cards", ids("support-cards"), 1), [13]);
+  assert.deepEqual(await client(source).withheld("songs", ids("songs"), 2), [100_003, 100_007]);
+  source.unpublished = {};
+  assert.deepEqual(await client(source).withheld("support-cards", ids("support-cards"), 1), []);
 });

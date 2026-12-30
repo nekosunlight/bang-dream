@@ -20,7 +20,7 @@ export function Dashboard() {
   const changed = saved ? JSON.stringify(saved) !== JSON.stringify(current) : current.slots.some((slot) => slot.cardId !== null);
   const analysis = analyzeTeam(workspace, current);
   const counted = analysis.power?.members.length ?? 0;
-  const started = cards.length > 0 || snapshots.length > 0 || teams.length > 0;
+  const started = cards.some((card) => card.owned) || snapshots.some((item) => item.owned) || teams.length > 0;
 
   const open = (team: TeamRecord) => {
     if (team.id !== current.id) {
@@ -42,7 +42,7 @@ export function Dashboard() {
       {!started ? (
         <Panel>
           <EmptyState icon={UsersRound} title="Start with the cards you own" actions={<><Link href="/cards" className={LINK}><Library size={18} aria-hidden />Set up your cards</Link>{region === "GLOBAL" && <Button onClick={() => { update(addExample); router.push("/team-builder"); }}>Load published example</Button>}</>}>
-            Import card data, tick what you own, then build a team and see where every point of Total Power comes from. The example is one member from a published guide.
+            Tick the cards you own and set their level, then build a team and see where every point of Total Power comes from. The example is one member from a published guide.
           </EmptyState>
         </Panel>
       ) : (
