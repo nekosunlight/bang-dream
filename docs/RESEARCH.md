@@ -90,20 +90,21 @@
 |---|---|
 | วิธีปัดเศษขั้น "ฐาน" | เทียบกับค่าการ์ดในเกมหลายเลเวล |
 | ความคลาดเคลื่อน ±1 จาก float | เกมเก็บบางค่าเป็น single-precision ส่วนโค้ดเราใช้จำนวนเต็ม |
-| ความหมายของ `effectType` เช่น 1001, 1003, 2004, 13002 | ทำตารางแปลรหัสพร้อมเทสต์ รหัสที่ไม่รู้จักต้องแจ้ง error ไม่ใช่นับเป็น 0 |
+| `effectType` ที่ยังไม่พบ และความหมายของ `conditionGroup` | อ่านข้อมูลสกิลทั้งหมดตอนนำเข้า ทราบความหมายแล้ว 19 รหัส ดู [ARCHITECTURE.md](ARCHITECTURE.md) |
 | ช่วงเวลาสกิลที่ซ้อนกัน | อ่านไกด์ส่วนที่เหลือและเทียบคะแนนจริง |
 | ตารางเลเวลและข้อมูลการ์ดทั้งหมด | นำเข้าจาก API ใน Phase 2 |
 | rate limit ของ API | ไม่พบในเอกสาร ตัวนำเข้าควรดึงช้าๆ และเก็บ cache |
 
 ## 5. การตัดสินใจใน schema
 
-ดู `prisma/schema.prisma` (ผ่าน validator ทั้ง SQLite และ PostgreSQL)
+ดู `prisma/schema.prisma` และรายละเอียดใน [ARCHITECTURE.md](ARCHITECTURE.md)
 
 - แยก Global กับ JP ด้วย `region + gameId`
 - ข้อมูลการ์ดแยกจากเลเวลของผู้เล่น
 - `LeaderSkills`, `MemberSkills`, `SnapshotSkills` ในสเปกรวมเป็น `Skill` ตารางเดียวแยกด้วย `kind` เพราะรูปแบบข้อมูลเหมือนกัน
 - ทุกการ์ด สกิล และเพลงผูกกับ `DataSource` และค่าที่ไม่ทราบเป็น `null`
 - `VerifiedScore` แยกจาก `OptimizationResult` คะแนนจริงกับคะแนนประมาณจึงไม่ปนกัน
+- foreign key พก `region` ไปด้วย ฐานข้อมูลจึงกันการอ้างข้ามภูมิภาคเอง
 - `provenOptimal` เป็น `true` ได้เมื่อค้นหาจบและพิสูจน์ครบแล้วเท่านั้น
 
 ## 6. แหล่งอ้างอิงรายหัวข้อ
@@ -118,4 +119,5 @@
 - JUST: https://haneoka.com/en/guides/just-notes/
 - LUCK: https://haneoka.com/en/guides/luck-rush/
 - วิธีค้นหาทีม: https://haneoka.com/en/guides/team-builder-is-all-you-need/
+- รหัสเอฟเฟกต์: resource `skills`, `leader-skills`, `support-skills`, `gekisou-skills`, `gekisou-support-skills` ใน https://haneoka.org/api/v1/catalog?server=intl
 - การจัดทีมจาก SPICA: https://spica.wiki/ournotes/en/formation

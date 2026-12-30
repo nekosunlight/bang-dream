@@ -1,5 +1,10 @@
 // Phase 1 proposal. SQLite for development; every type used here also works on PostgreSQL.
 // Percentages are integer basis points (100 = 1%). Null always means "unknown", never zero.
+//
+// Region safety: every game record is keyed by region, and foreign keys carry the region
+// too, so the database itself rejects a Global row that points at a JP row.
+// Rules Prisma cannot express are CHECK constraints in the migration and are repeated in
+// src/services. See docs/ARCHITECTURE.md.
 
 generator client {
   provider = "prisma-client-js"
@@ -36,6 +41,13 @@ enum GekisoType {
   LUCK
 }
 
+/// How the optimizer stopped. Only COMPLETE can back a claim of proven optimality.
+enum SearchStatus {
+  COMPLETE // every branch was evaluated or ruled out by a valid bound
+  STOPPED // time or node limit
+  HEURISTIC // the method cannot prove optimality
+}
+
 enum Objective {
   TOTAL_POWER
   SONG_SCORE
@@ -52,46 +64,61 @@ model DataSource {
   id        String   @id @default(cuid())
   name      String // "haneoka-api", "spica", "manual", "csv"
   url       String?
-  region    Region?
+  region    Region? // null = not tied to one region
   fetchedAt DateTime
+  /// Version, ETag or file hash of what was read, when the source gives one.
+  version   String?
   note      String?
 
+  bands          Band[]
   characters     Character[]
   members        MemberCard[]
   snapshots      SnapshotCard[]
   skills         Skill[]
   songs          Song[]
   charts         SongChart[]
+  sections       SongSection[]
   levelRates     LevelRate[]
   verifiedScores VerifiedScore[]
+  results        OptimizationResultSource[]
 }
 
 // ───────── Game data (per region) ─────────
 
 model Band {
-  id         Int         @id // game id
+  region     Region
+  gameId     Int
   name       String
+  sourceId   String
+  source     DataSource  @relation(fields: [sourceId], references: [id])
   characters Character[]
+  songs      Song[]
+
+  @@id([region, gameId])
 }
 
 model Character {
-  id        Int                 @id // game id
+  region    Region
+  gameId    Int
   name      String
-  bandId    Int?
-  band      Band?               @relation(fields: [bandId], references: [id])
+  bandId    Int? // Band.gameId in the same region
+  band      Band?               @relation(fields: [region, bandId], references: [region, gameId], onDelete: Restrict)
   sourceId  String
   source    DataSource          @relation(fields: [sourceId], references: [id])
   members   MemberCard[]
   snapshots SnapshotCharacter[]
   ranks     UserCharacterRank[]
+
+  @@id([region, gameId])
+  @@index([region, bandId])
 }
 
 model MemberCard {
   id              String           @id @default(cuid())
   region          Region
   gameId          Int
-  characterId     Int
-  character       Character        @relation(fields: [characterId], references: [id])
+  characterId     Int // Character.gameId in the same region
+  character       Character        @relation(fields: [region, characterId], references: [region, gameId])
   name            String
   rarity          Int
   attribute       Int? // game cardType id
@@ -101,11 +128,11 @@ model MemberCard {
   levelGroup      Int? // joins LevelRate.group
   specialtyTagIds Json? // number[]
   liveSkillId     String?
-  liveSkill       Skill?           @relation("MemberLive", fields: [liveSkillId], references: [id])
+  liveSkill       Skill?           @relation("MemberLive", fields: [liveSkillId, region], references: [id, region], onDelete: Restrict)
   gekisoSkillId   String?
-  gekisoSkill     Skill?           @relation("MemberGekiso", fields: [gekisoSkillId], references: [id])
+  gekisoSkill     Skill?           @relation("MemberGekiso", fields: [gekisoSkillId, region], references: [id, region], onDelete: Restrict)
   leaderSkillId   String?
-  leaderSkill     Skill?           @relation("MemberLeader", fields: [leaderSkillId], references: [id])
+  leaderSkill     Skill?           @relation("MemberLeader", fields: [leaderSkillId, region], references: [id, region], onDelete: Restrict)
   releasedAt      DateTime? // null = not confirmed released in this region
   verification    Verification     @default(SOURCED)
   sourceId        String
@@ -114,6 +141,7 @@ model MemberCard {
   owned           UserMemberCard[]
 
   @@unique([region, gameId])
+  @@unique([id, region]) // target for region-carrying foreign keys
   @@index([region, characterId])
   @@index([region, attribute, rarity])
 }
@@ -140,25 +168,30 @@ model SnapshotCard {
   owned            UserSnapshotCard[]
 
   @@unique([region, gameId])
+  @@unique([id, region])
   @@index([region, attribute, rarity])
 }
 
 model SnapshotCharacter {
+  region      Region
   snapshotId  String
-  snapshot    SnapshotCard @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
-  characterId Int
-  character   Character    @relation(fields: [characterId], references: [id])
+  snapshot    SnapshotCard @relation(fields: [snapshotId, region], references: [id, region], onDelete: Cascade)
+  characterId Int // Character.gameId in the same region
+  character   Character    @relation(fields: [region, characterId], references: [region, gameId])
 
   @@id([snapshotId, characterId])
+  @@index([region, characterId])
 }
 
 model SnapshotSkill {
+  region     Region
   snapshotId String
-  snapshot   SnapshotCard @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  snapshot   SnapshotCard @relation(fields: [snapshotId, region], references: [id, region], onDelete: Cascade)
   skillId    String
-  skill      Skill        @relation(fields: [skillId], references: [id])
+  skill      Skill        @relation(fields: [skillId, region], references: [id, region])
 
   @@id([snapshotId, skillId])
+  @@index([skillId])
 }
 
 /// All five skill families share one shape; `kind` separates them.
@@ -180,21 +213,29 @@ model Skill {
   snapshots    SnapshotSkill[]
 
   @@unique([region, kind, gameId])
+  @@unique([id, region])
 }
 
-/// Raw effect codes are kept as-is. The engine must refuse a code it does not know.
+/// Raw effect codes are kept as-is; src/engine/effects.ts decides which ones can be used.
+/// In the API 0 means "no condition" or "no limit". Null means the value was never read,
+/// so an importer must not turn one into the other.
 model SkillEffect {
-  id             String @id @default(cuid())
-  skillId        String
-  skill          Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
-  level          Int
-  position       Int
-  effectType     Int
-  effectValue    Int
-  durationMs     Int?
-  conditionGroup Int?
-  executeLimit   Int?
-  targetIds      Json // number[]
+  id                     String @id @default(cuid())
+  skillId                String
+  skill                  Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  level                  Int
+  position               Int
+  effectType             Int
+  effectValue            Int
+  maxEffectValue         Int?
+  durationMs             Int? // activationTimeSecond x 1000
+  conditionGroup         Int?
+  releaseConditionGroup  Int?
+  cumulativeConditionId  Int?
+  effectLimit            Int? // effectLimitCount
+  executeLimit           Int? // executeLimitCount
+  executeLimitResetGroup Int? // executeLimitResetConditionGroup
+  targetIds              Json // number[]
 
   @@unique([skillId, level, position])
 }
@@ -220,7 +261,8 @@ model Song {
   gameId       Int
   title        String
   artist       String?
-  bandId       Int?
+  bandId       Int? // Band.gameId in the same region
+  band         Band?         @relation(fields: [region, bandId], references: [region, gameId], onDelete: Restrict)
   attribute    Int?
   releasedAt   DateTime?
   verification Verification  @default(SOURCED)
@@ -231,12 +273,15 @@ model Song {
   sections     SongSection[]
 
   @@unique([region, gameId])
+  @@unique([id, region])
+  @@index([region, bandId])
 }
 
 model SongChart {
   id                 String               @id @default(cuid())
+  region             Region
   songId             String
-  song               Song                 @relation(fields: [songId], references: [id], onDelete: Cascade)
+  song               Song                 @relation(fields: [songId, region], references: [id, region], onDelete: Cascade)
   difficulty         String
   level              Int
   noteCount          Int
@@ -251,15 +296,18 @@ model SongChart {
   results            OptimizationResult[]
 
   @@unique([songId, difficulty])
+  @@unique([id, region])
 }
 
 model SongSection {
-  songId  String
-  song    Song       @relation(fields: [songId], references: [id], onDelete: Cascade)
-  index   Int // 1..3
-  type    GekisoType
-  startMs Int?
-  endMs   Int?
+  songId   String
+  song     Song       @relation(fields: [songId], references: [id], onDelete: Cascade)
+  index    Int // 1..3
+  type     GekisoType
+  startMs  Int?
+  endMs    Int?
+  sourceId String
+  source   DataSource @relation(fields: [sourceId], references: [id])
 
   @@id([songId, index])
 }
@@ -278,13 +326,16 @@ model UserCollection {
   characterRanks UserCharacterRank[]
   teams          SavedTeam[]
   results        OptimizationResult[]
+
+  @@unique([id, region])
 }
 
 model UserCharacterRank {
+  region       Region
   collectionId String
-  collection   UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
-  characterId  Int
-  character    Character      @relation(fields: [characterId], references: [id])
+  collection   UserCollection @relation(fields: [collectionId, region], references: [id, region], onDelete: Cascade)
+  characterId  Int // Character.gameId in the same region
+  character    Character      @relation(fields: [region, characterId], references: [region, gameId])
   rank         Int            @default(1)
 
   @@id([collectionId, characterId])
@@ -292,10 +343,11 @@ model UserCharacterRank {
 
 model UserMemberCard {
   id               String         @id @default(cuid())
+  region           Region
   collectionId     String
-  collection       UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  collection       UserCollection @relation(fields: [collectionId, region], references: [id, region], onDelete: Cascade)
   cardId           String
-  card             MemberCard     @relation(fields: [cardId], references: [id])
+  card             MemberCard     @relation(fields: [cardId, region], references: [id, region])
   level            Int            @default(1)
   trainingStage    Int            @default(1)
   awakeningStage   Int            @default(1) // also sets Leader Skill level
@@ -304,19 +356,24 @@ model UserMemberCard {
   slots            TeamSlot[]
 
   @@unique([collectionId, cardId])
+  @@unique([id, collectionId]) // lets TeamSlot require the same collection
+  @@index([cardId])
 }
 
 model UserSnapshotCard {
   id           String         @id @default(cuid())
+  region       Region
   collectionId String
-  collection   UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  collection   UserCollection @relation(fields: [collectionId, region], references: [id, region], onDelete: Cascade)
   cardId       String
-  card         SnapshotCard   @relation(fields: [cardId], references: [id])
+  card         SnapshotCard   @relation(fields: [cardId, region], references: [id, region])
   level        Int            @default(1)
   limitBreak   Int            @default(1) // also sets support skill level and Type Link
   slots        TeamSlot[]
 
   @@unique([collectionId, cardId])
+  @@unique([id, collectionId]) // lets TeamSlot require the same collection
+  @@index([cardId])
 }
 
 model SavedTeam {
@@ -325,36 +382,71 @@ model SavedTeam {
   collection   UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
   name         String
   slots        TeamSlot[]
+
+  @@unique([id, collectionId])
+  @@index([collectionId])
 }
 
 model TeamSlot {
-  teamId     String
-  team       SavedTeam         @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  position   Int // 1..5; 3 is the centre slot = Leader
-  memberId   String
-  member     UserMemberCard    @relation(fields: [memberId], references: [id])
-  snapshotId String?
-  snapshot   UserSnapshotCard? @relation(fields: [snapshotId], references: [id])
-  locked     Boolean           @default(false)
+  teamId       String
+  /// Shared by all three relations: team, member and snapshot must be in one collection.
+  /// A collection has one region, so this also keeps the team in one region.
+  collectionId String
+  team         SavedTeam         @relation(fields: [teamId, collectionId], references: [id, collectionId], onDelete: Cascade)
+  position     Int // 1..5 (CHECK); 3 is the centre slot = Leader
+  memberId     String
+  member       UserMemberCard    @relation(fields: [memberId, collectionId], references: [id, collectionId], onDelete: NoAction)
+  snapshotId   String?
+  snapshot     UserSnapshotCard? @relation(fields: [snapshotId, collectionId], references: [id, collectionId], onDelete: NoAction)
+  locked       Boolean           @default(false)
+
+  // NoAction still blocks deleting a card that a team uses, but lets SQLite cascade when a
+  // whole collection is deleted. PostgreSQL refuses that: delete the SavedTeams first, in
+  // the same transaction (works on both).
 
   @@id([teamId, position])
   @@unique([teamId, memberId])
   @@unique([teamId, snapshotId])
+  @@index([memberId])
+  @@index([snapshotId])
 }
 
 model OptimizationResult {
-  id            String         @id @default(cuid())
-  collectionId  String
-  collection    UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
-  chartId       String?
-  chart         SongChart?     @relation(fields: [chartId], references: [id])
-  objective     Objective
-  engineVersion String
-  /// True only when the search finished with every remaining branch ruled out.
-  provenOptimal Boolean        @default(false)
-  /// Top 10 teams with full breakdowns.
-  teams         Json
-  createdAt     DateTime       @default(now())
+  id                 String                     @id @default(cuid())
+  region             Region
+  collectionId       String
+  collection         UserCollection             @relation(fields: [collectionId, region], references: [id, region], onDelete: Cascade)
+  chartId            String?
+  chart              SongChart?                 @relation(fields: [chartId, region], references: [id, region], onDelete: Restrict)
+  objective          Objective
+  engineVersion      String
+  /// Everything that was chosen for the run: judgement assumption, limits, locked cards.
+  settings           Json
+  /// Copy of the cards and levels the run used, because the collection can change later.
+  inputs             Json
+  /// Ranked teams: composition and full breakdown. Shape in src/services/optimization-result.ts.
+  teams              Json
+  searchStatus       SearchStatus
+  /// Branches neither evaluated nor ruled out. Null = the search did not count them.
+  unresolvedBranches Int?
+  /// CHECK: may be true only with searchStatus COMPLETE and unresolvedBranches 0.
+  provenOptimal      Boolean                    @default(false)
+  createdAt          DateTime                   @default(now())
+  sources            OptimizationResultSource[]
+
+  @@index([collectionId, createdAt])
+  @@index([chartId])
+}
+
+/// Which data imports a result was computed from. A source in use cannot be deleted.
+model OptimizationResultSource {
+  resultId String
+  result   OptimizationResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  sourceId String
+  source   DataSource         @relation(fields: [sourceId], references: [id])
+
+  @@id([resultId, sourceId])
+  @@index([sourceId])
 }
 
 /// Real in-game results, kept apart from every estimate.
@@ -367,4 +459,6 @@ model VerifiedScore {
   score      Int
   sourceId   String
   source     DataSource @relation(fields: [sourceId], references: [id])
+
+  @@index([chartId])
 }
