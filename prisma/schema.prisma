@@ -1,0 +1,370 @@
+// Phase 1 proposal. SQLite for development; every type used here also works on PostgreSQL.
+// Percentages are integer basis points (100 = 1%). Null always means "unknown", never zero.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Region {
+  GLOBAL
+  JP
+}
+
+enum Verification {
+  VERIFIED // matched against an in-game value
+  SOURCED // taken from a named source, not checked in game
+  ESTIMATED
+  UNKNOWN
+}
+
+enum SkillKind {
+  LIVE
+  GEKISO
+  LEADER
+  SNAPSHOT_LIVE
+  SNAPSHOT_GEKISO
+}
+
+enum GekisoType {
+  COMBO
+  JUST
+  LUCK
+}
+
+enum Objective {
+  TOTAL_POWER
+  SONG_SCORE
+  GEKISO_COMBO
+  GEKISO_JUST
+  GEKISO_LUCK
+  BALANCED
+}
+
+// ───────── Provenance ─────────
+
+/// One import run or manual edit. Every game record points at one.
+model DataSource {
+  id        String   @id @default(cuid())
+  name      String // "haneoka-api", "spica", "manual", "csv"
+  url       String?
+  region    Region?
+  fetchedAt DateTime
+  note      String?
+
+  characters     Character[]
+  members        MemberCard[]
+  snapshots      SnapshotCard[]
+  skills         Skill[]
+  songs          Song[]
+  charts         SongChart[]
+  levelRates     LevelRate[]
+  verifiedScores VerifiedScore[]
+}
+
+// ───────── Game data (per region) ─────────
+
+model Band {
+  id         Int         @id // game id
+  name       String
+  characters Character[]
+}
+
+model Character {
+  id        Int                 @id // game id
+  name      String
+  bandId    Int?
+  band      Band?               @relation(fields: [bandId], references: [id])
+  sourceId  String
+  source    DataSource          @relation(fields: [sourceId], references: [id])
+  members   MemberCard[]
+  snapshots SnapshotCharacter[]
+  ranks     UserCharacterRank[]
+}
+
+model MemberCard {
+  id              String           @id @default(cuid())
+  region          Region
+  gameId          Int
+  characterId     Int
+  character       Character        @relation(fields: [characterId], references: [id])
+  name            String
+  rarity          Int
+  attribute       Int? // game cardType id
+  maxPerformance  Int?
+  maxTechnique    Int?
+  maxVisual       Int?
+  levelGroup      Int? // joins LevelRate.group
+  specialtyTagIds Json? // number[]
+  liveSkillId     String?
+  liveSkill       Skill?           @relation("MemberLive", fields: [liveSkillId], references: [id])
+  gekisoSkillId   String?
+  gekisoSkill     Skill?           @relation("MemberGekiso", fields: [gekisoSkillId], references: [id])
+  leaderSkillId   String?
+  leaderSkill     Skill?           @relation("MemberLeader", fields: [leaderSkillId], references: [id])
+  releasedAt      DateTime? // null = not confirmed released in this region
+  verification    Verification     @default(SOURCED)
+  sourceId        String
+  source          DataSource       @relation(fields: [sourceId], references: [id])
+  updatedAt       DateTime         @updatedAt
+  owned           UserMemberCard[]
+
+  @@unique([region, gameId])
+  @@index([region, characterId])
+  @@index([region, attribute, rarity])
+}
+
+/// Snapshot stats are percentages of the member's base, not flat points.
+model SnapshotCard {
+  id               String              @id @default(cuid())
+  region           Region
+  gameId           Int
+  name             String
+  rarity           Int
+  attribute        Int?
+  maxPerformanceBp Int?
+  maxTechniqueBp   Int?
+  maxVisualBp      Int?
+  levelGroup       Int?
+  releasedAt       DateTime?
+  verification     Verification        @default(SOURCED)
+  sourceId         String
+  source           DataSource          @relation(fields: [sourceId], references: [id])
+  updatedAt        DateTime            @updatedAt
+  characters       SnapshotCharacter[]
+  skills           SnapshotSkill[]
+  owned            UserSnapshotCard[]
+
+  @@unique([region, gameId])
+  @@index([region, attribute, rarity])
+}
+
+model SnapshotCharacter {
+  snapshotId  String
+  snapshot    SnapshotCard @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  characterId Int
+  character   Character    @relation(fields: [characterId], references: [id])
+
+  @@id([snapshotId, characterId])
+}
+
+model SnapshotSkill {
+  snapshotId String
+  snapshot   SnapshotCard @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  skillId    String
+  skill      Skill        @relation(fields: [skillId], references: [id])
+
+  @@id([snapshotId, skillId])
+}
+
+/// All five skill families share one shape; `kind` separates them.
+model Skill {
+  id           String          @id @default(cuid())
+  region       Region
+  kind         SkillKind
+  gameId       Int
+  name         String
+  description  String?
+  gekisoType   GekisoType?
+  verification Verification    @default(SOURCED)
+  sourceId     String
+  source       DataSource      @relation(fields: [sourceId], references: [id])
+  effects      SkillEffect[]
+  memberLive   MemberCard[]    @relation("MemberLive")
+  memberGekiso MemberCard[]    @relation("MemberGekiso")
+  memberLeader MemberCard[]    @relation("MemberLeader")
+  snapshots    SnapshotSkill[]
+
+  @@unique([region, kind, gameId])
+}
+
+/// Raw effect codes are kept as-is. The engine must refuse a code it does not know.
+model SkillEffect {
+  id             String @id @default(cuid())
+  skillId        String
+  skill          Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  level          Int
+  position       Int
+  effectType     Int
+  effectValue    Int
+  durationMs     Int?
+  conditionGroup Int?
+  executeLimit   Int?
+  targetIds      Json // number[]
+
+  @@unique([skillId, level, position])
+}
+
+/// Level curve for members and snapshots.
+model LevelRate {
+  region        Region
+  cardKind      String // "MEMBER" | "SNAPSHOT"
+  group         Int
+  level         Int
+  performanceBp Int
+  techniqueBp   Int
+  visualBp      Int
+  sourceId      String
+  source        DataSource @relation(fields: [sourceId], references: [id])
+
+  @@id([region, cardKind, group, level])
+}
+
+model Song {
+  id           String        @id @default(cuid())
+  region       Region
+  gameId       Int
+  title        String
+  artist       String?
+  bandId       Int?
+  attribute    Int?
+  releasedAt   DateTime?
+  verification Verification  @default(SOURCED)
+  sourceId     String
+  source       DataSource    @relation(fields: [sourceId], references: [id])
+  updatedAt    DateTime      @updatedAt
+  charts       SongChart[]
+  sections     SongSection[]
+
+  @@unique([region, gameId])
+}
+
+model SongChart {
+  id                 String               @id @default(cuid())
+  songId             String
+  song               Song                 @relation(fields: [songId], references: [id], onDelete: Cascade)
+  difficulty         String
+  level              Int
+  noteCount          Int
+  convertedNoteCount Int?
+  /// Five activation times, in ms.
+  skillTimesMs       Json?
+  /// [timeMs, operateType][] sorted by time; null when no chart is available.
+  notes              Json?
+  sourceId           String
+  source             DataSource           @relation(fields: [sourceId], references: [id])
+  verifiedScores     VerifiedScore[]
+  results            OptimizationResult[]
+
+  @@unique([songId, difficulty])
+}
+
+model SongSection {
+  songId  String
+  song    Song       @relation(fields: [songId], references: [id], onDelete: Cascade)
+  index   Int // 1..3
+  type    GekisoType
+  startMs Int?
+  endMs   Int?
+
+  @@id([songId, index])
+}
+
+// ───────── Player data ─────────
+
+model UserCollection {
+  id             String               @id @default(cuid())
+  name           String
+  region         Region
+  /// Account-wide inputs that change Total Power.
+  bandItemLevels Json? // { [bandId]: number[] }
+  updatedAt      DateTime             @updatedAt
+  members        UserMemberCard[]
+  snapshots      UserSnapshotCard[]
+  characterRanks UserCharacterRank[]
+  teams          SavedTeam[]
+  results        OptimizationResult[]
+}
+
+model UserCharacterRank {
+  collectionId String
+  collection   UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  characterId  Int
+  character    Character      @relation(fields: [characterId], references: [id])
+  rank         Int            @default(1)
+
+  @@id([collectionId, characterId])
+}
+
+model UserMemberCard {
+  id               String         @id @default(cuid())
+  collectionId     String
+  collection       UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  cardId           String
+  card             MemberCard     @relation(fields: [cardId], references: [id])
+  level            Int            @default(1)
+  trainingStage    Int            @default(1)
+  awakeningStage   Int            @default(1) // also sets Leader Skill level
+  liveSkillLevel   Int            @default(1)
+  gekisoSkillLevel Int            @default(1)
+  slots            TeamSlot[]
+
+  @@unique([collectionId, cardId])
+}
+
+model UserSnapshotCard {
+  id           String         @id @default(cuid())
+  collectionId String
+  collection   UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  cardId       String
+  card         SnapshotCard   @relation(fields: [cardId], references: [id])
+  level        Int            @default(1)
+  limitBreak   Int            @default(1) // also sets support skill level and Type Link
+  slots        TeamSlot[]
+
+  @@unique([collectionId, cardId])
+}
+
+model SavedTeam {
+  id           String         @id @default(cuid())
+  collectionId String
+  collection   UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  name         String
+  slots        TeamSlot[]
+}
+
+model TeamSlot {
+  teamId     String
+  team       SavedTeam         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  position   Int // 1..5; 3 is the centre slot = Leader
+  memberId   String
+  member     UserMemberCard    @relation(fields: [memberId], references: [id])
+  snapshotId String?
+  snapshot   UserSnapshotCard? @relation(fields: [snapshotId], references: [id])
+  locked     Boolean           @default(false)
+
+  @@id([teamId, position])
+  @@unique([teamId, memberId])
+  @@unique([teamId, snapshotId])
+}
+
+model OptimizationResult {
+  id            String         @id @default(cuid())
+  collectionId  String
+  collection    UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  chartId       String?
+  chart         SongChart?     @relation(fields: [chartId], references: [id])
+  objective     Objective
+  engineVersion String
+  /// True only when the search finished with every remaining branch ruled out.
+  provenOptimal Boolean        @default(false)
+  /// Top 10 teams with full breakdowns.
+  teams         Json
+  createdAt     DateTime       @default(now())
+}
+
+/// Real in-game results, kept apart from every estimate.
+model VerifiedScore {
+  id         String     @id @default(cuid())
+  chartId    String
+  chart      SongChart  @relation(fields: [chartId], references: [id])
+  teamJson   Json
+  totalPower Int?
+  score      Int
+  sourceId   String
+  source     DataSource @relation(fields: [sourceId], references: [id])
+}

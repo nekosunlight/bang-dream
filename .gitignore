@@ -1,0 +1,6 @@
+node_modules/
+.env
+*.db
+*.db-journal
+# Game data and images are imported locally, never committed (see docs/RESEARCH.md)
+/data/
